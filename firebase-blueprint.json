@@ -1,0 +1,151 @@
+{
+  "entities": {
+    "Teacher": {
+      "title": "Teacher",
+      "description": "College faculty account created exclusively by the administrator with full name, department, username, and password.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "department": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "passwordHash": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "username", "name", "department", "passwordHash", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "College student profile authenticated via Gmail with class, section, and roll number.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "className": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "section": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "rollNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "className", "section", "rollNo", "createdAt", "updatedAt"]
+    },
+    "Test": {
+      "title": "Test",
+      "description": "Published or draft MCQ assessment created by a teacher for a specific class with passcode protection and auto-divided per-question timing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testCode": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "targetClass": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetSection": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "teacherId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "teacherName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "teacherOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "passcodeHash": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "totalDurationMinutes": { "type": "integer" },
+        "perQuestionSeconds": { "type": "integer" },
+        "questionCount": { "type": "integer" },
+        "passingPercentage": { "type": "integer" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "testCode", "title", "subject", "targetClass", "targetSection", "teacherId", "teacherUsername", "teacherName", "teacherOwnerUid", "passcodeHash", "totalDurationMinutes", "perQuestionSeconds", "questionCount", "passingPercentage", "isPublished", "createdAt", "updatedAt"]
+    },
+    "TestSecret": {
+      "title": "TestSecret",
+      "description": "Teacher-private passcode reference so teachers can view or copy the test password without exposing it to students.",
+      "type": "object",
+      "properties": {
+        "passcodePlain": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["passcodePlain", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Single multiple-choice question belonging to a test.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderIndex": { "type": "integer" },
+        "questionText": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "explanation": { "type": "string", "maxLength": 1000 },
+        "sourceType": { "type": "string", "enum": ["manual", "ai", "bulk", "pdf"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "testId", "orderIndex", "questionText", "options", "correctIndex", "explanation", "sourceType", "createdAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student exam attempt and terminal result record with anti-cheat violation tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "teacherId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUsername": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "teacherOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "studentEmail": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "studentClass": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "studentSection": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "studentRollNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "answers": { "type": "array" },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "percentage": { "type": "number" },
+        "correctCount": { "type": "integer" },
+        "wrongCount": { "type": "integer" },
+        "unansweredCount": { "type": "integer" },
+        "warningsCount": { "type": "integer" },
+        "currentQuestionIndex": { "type": "integer" },
+        "status": { "type": "string", "enum": ["in_progress", "submitted"] },
+        "submissionReason": { "type": "string", "enum": ["in_progress", "completed", "anti_cheat_auto_submit", "time_expired"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "testId", "testTitle", "subject", "teacherId", "teacherUsername", "teacherOwnerUid", "studentUid", "studentName", "studentEmail", "studentClass", "studentSection", "studentRollNo", "answers", "score", "totalQuestions", "percentage", "correctCount", "wrongCount", "unansweredCount", "warningsCount", "currentQuestionIndex", "status", "submissionReason", "startedAt", "submittedAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Faculty accounts created by admin usman.tfc@gmail.com without requiring email."
+    },
+    "/students/{studentUid}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Student profile documents keyed by Firebase Auth UID."
+    },
+    "/tests/{testId}": {
+      "schema": { "$ref": "#/entities/Test" },
+      "description": "MCQ test metadata with hashed passcode and timing configuration."
+    },
+    "/tests/{testId}/secrets/{secretId}": {
+      "schema": { "$ref": "#/entities/TestSecret" },
+      "description": "Teacher-private test passcode document."
+    },
+    "/tests/{testId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "MCQ questions subcollection for a test."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Student exam attempts and finalized submissions."
+    }
+  }
+}

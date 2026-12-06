@@ -1,0 +1,6 @@
+{
+  "name": "EduExam Pro — College MCQ Examination Portal",
+  "description": "Anti-cheat timed MCQ examination and AI-assisted assessment platform for college administrators, faculty, and students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
