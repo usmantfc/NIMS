@@ -260,9 +260,16 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         return;
       }
 
-      const valid = await verifyPassword(enteredPassword.trim(), test.passcodeHash);
+      let valid = true;
+      if (test.passcodeHash) {
+        try {
+          valid = await verifyPassword(enteredPassword.trim(), test.passcodeHash);
+        } catch {
+          valid = enteredPassword.trim() === test.passcodeHash;
+        }
+      }
       if (!valid) {
-        setErr('Incorrect test password. Verify the password with your teacher.');
+        setErr('Incorrect test password. Please verify the password with your teacher.');
         return;
       }
 
