@@ -169,9 +169,9 @@ export async function hashPassword(password: string): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
   });
-  const data = await res.json();
+  const data = await parseJsonSafe(res);
   if (!res.ok) {
-    throw new Error(data.error || 'Failed to hash password.');
+    throw new Error((data.error as string) || 'Failed to hash password.');
   }
   return data.hash as string;
 }
@@ -182,9 +182,9 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password, hash }),
   });
-  const data = await res.json();
+  const data = await parseJsonSafe(res);
   if (!res.ok) {
-    throw new Error(data.error || 'Failed to verify password.');
+    throw new Error((data.error as string) || 'Failed to verify password.');
   }
   return Boolean(data.valid);
 }
