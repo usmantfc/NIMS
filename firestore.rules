@@ -200,7 +200,7 @@ service cloud.firestore {
       allow get: if isValidId(teacherId) && (
         isAdmin() || existing().active == true
       );
-      allow list: if isAdmin() || resource.data.active == true;
+      allow list: if true;
       allow create: if isValidId(teacherId)
         && isAdmin()
         && isValidTeacher(incoming())
