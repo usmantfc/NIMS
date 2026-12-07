@@ -344,8 +344,7 @@ service cloud.firestore {
         || existing().status == 'submitted'
       );
       allow list: if isAdmin()
-        || (isSignedInVerified() && resource.data.studentUid == request.auth.uid)
-        || resource.data.status == 'submitted';
+        || (isSignedInVerified() && (resource.data.studentUid == request.auth.uid || resource.data.status == 'submitted'));
       allow create: if isValidId(submissionId)
         && isSignedInVerified()
         && isValidSubmission(incoming())
