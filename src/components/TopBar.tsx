@@ -75,19 +75,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             Teacher Portal
           </button>
-          {(isAdminUser || route === 'admin') && (
-            <button
-              type="button"
-              onClick={() => onNavigate('admin')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
-                route === 'admin'
-                  ? 'border-blue-700 text-slate-900'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Admin Console
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('admin')}
+            className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
+              route === 'admin'
+                ? 'border-blue-700 text-slate-900'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Admin Console
+          </button>
         </nav>
 
         {/* Zone 3: Single Primary Action */}
