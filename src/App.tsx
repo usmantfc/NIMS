@@ -114,7 +114,7 @@ export default function App() {
         {!examActive && (
           <footer className="no-print border-t border-slate-200 bg-white mt-12">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-              <span>NIMS Exam Portal · College MCQ Examination Portal</span>
+              <span>EduExam Pro · College MCQ Examination Portal</span>
               <div className="flex items-center gap-4">
                 <button
                   type="button"
