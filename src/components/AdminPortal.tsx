@@ -43,6 +43,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   onSignOut,
 }) => {
   const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
+  const [testsList, setTestsList] = useState<TestRecord[]>([]);
   const [testsCount, setTestsCount] = useState<number>(0);
   const [submissionsCount, setSubmissionsCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
@@ -91,7 +92,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       ]);
 
       setTeachers(tSnap.docs.map((d) => d.data() as TeacherRecord));
-      setTestsCount(testSnap.docs.filter((d) => (d.data() as TestRecord).isPublished).length);
+      const allTests = testSnap.docs.map((d) => d.data() as TestRecord);
+      allTests.sort((a, b) => {
+        const at = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+        const bt = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+        return bt - at;
+      });
+      setTestsList(allTests);
+      setTestsCount(allTests.filter((t) => t.isPublished).length);
       setSubmissionsCount(
         subSnap.docs.filter((d) => (d.data() as SubmissionRecord).status === 'submitted').length,
       );
@@ -99,6 +107,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       setLoading(false);
     }
   }, [authReady, isAuthorizedAdmin]);
+
+  const handleDeleteTest = async (test: TestRecord) => {
+    if (
+      !window.confirm(
+        `Are you sure you want to delete test "${test.title}" (${test.testCode})? This will delete all its questions and records permanently.`,
+      )
+    ) {
+      return;
+    }
+    setFormError('');
+    try {
+      const qSnap = await getDocs(collection(db, 'tests', test.id, 'questions')).catch(() => null);
+      if (qSnap) {
+        await Promise.all(qSnap.docs.map((qd) => deleteDoc(qd.ref)));
+      }
+      await deleteDoc(doc(db, 'tests', test.id, 'secrets', 'passcode')).catch(() => {});
+      await deleteDoc(doc(db, 'tests', test.id)).catch((err) =>
+        handleFirestoreError(err, OperationType.DELETE, `tests/${test.id}`),
+      );
+      await loadAdminData();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to delete test.');
+    }
+  };
 
   useEffect(() => {
     loadAdminData();
@@ -599,6 +631,77 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           )}
         </section>
       </div>
+
+      {/* College Tests Management (All Teachers) */}
+      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="p-6 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-slate-900">
+              College Tests Management (All Faculty)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Administrator can view and delete any test created across all teacher accounts.
+            </p>
+          </div>
+        </div>
+
+        {testsList.length === 0 ? (
+          <div className="p-10 text-center text-xs text-slate-500">
+            No tests created in the college portal yet.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                  <th className="py-3 px-4">Test Code</th>
+                  <th className="py-3 px-4">Title</th>
+                  <th className="py-3 px-4">Subject</th>
+                  <th className="py-3 px-4">Teacher</th>
+                  <th className="py-3 px-4">Target Class</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {testsList.map((t) => (
+                  <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 px-4 font-mono-tabular text-xs font-semibold text-slate-900">
+                      {t.testCode}
+                    </td>
+                    <td className="py-3 px-4 font-medium text-slate-900">{t.title}</td>
+                    <td className="py-3 px-4 text-xs text-slate-600">{t.subject}</td>
+                    <td className="py-3 px-4 text-xs text-slate-600">
+                      {t.teacherName} (@{t.teacherUsername})
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600">
+                      {t.targetClass} (Sec {t.targetSection})
+                    </td>
+                    <td className="py-3 px-4 text-xs font-medium">
+                      {t.isPublished ? (
+                        <span className="text-emerald-700">Published</span>
+                      ) : (
+                        <span className="text-amber-700">Draft</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTest(t)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
+                        title="Delete Test"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete Test
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Reset Password Modal */}
       {resetTarget && (

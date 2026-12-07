@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  User,
+} from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ActiveRoute, TopBar } from './components/TopBar';
@@ -24,6 +31,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string>('');
 
   useEffect(() => {
+    getRedirectResult(auth).catch(() => {});
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
@@ -51,11 +59,27 @@ export default function App() {
     setAuthError('');
     try {
       await signInWithPopup(auth, googleProvider);
-    } catch (err) {
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
       const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
-      if (!msg.includes('popup-closed-by-user')) {
-        setAuthError(msg);
+      if (
+        code === 'auth/network-request-failed' ||
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        msg.includes('network-request-failed') ||
+        msg.includes('popup')
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          const redMsg =
+            redirectErr instanceof Error ? redirectErr.message : 'Redirect sign-in failed.';
+          setAuthError(redMsg);
+          return;
+        }
       }
+      setAuthError(msg);
     }
   }, []);
 
