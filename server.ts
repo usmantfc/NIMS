@@ -439,13 +439,14 @@ async function startServer() {
       const matches = await fsRunQuery({
         collectionId: 'teachers',
         filters: [
-          { field: 'active', op: 'EQUAL', value: true },
           { field: 'username', op: 'EQUAL', value: cleanUsername },
         ],
         limit: 5,
       });
 
-      const teacher = matches[0];
+      const teacher = matches.find(
+        (t) => String(t.username || '').toLowerCase() === cleanUsername && t.active === true,
+      );
       if (!teacher || typeof teacher.passwordHash !== 'string') {
         res.status(401).json({ error: 'Invalid username or account is inactive.' });
         return;
@@ -823,19 +824,19 @@ async function startServer() {
         const submissions = await fsRunQuery({
           collectionId: 'submissions',
           filters: [
-            { field: 'status', op: 'EQUAL', value: 'submitted' },
             { field: 'teacherId', op: 'EQUAL', value: teacher.id },
           ],
-          limit: 200,
+          limit: 300,
         });
 
-        submissions.sort((a, b) => {
+        const filteredSubs = submissions.filter((s) => s.status === 'submitted');
+        filteredSubs.sort((a, b) => {
           const at = (a.submittedAt as { seconds?: number })?.seconds ?? 0;
           const bt = (b.submittedAt as { seconds?: number })?.seconds ?? 0;
           return bt - at;
         });
 
-        res.json({ submissions });
+        res.json({ submissions: filteredSubs });
       } catch (err) {
         res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load submissions.' });
       }
