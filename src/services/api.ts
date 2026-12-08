@@ -164,16 +164,47 @@ export async function fetchTeacherSubmissions(token: string): Promise<Submission
 }
 
 export async function hashPassword(password: string): Promise<string> {
-  const res = await fetch('/api/auth/hash-password', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }),
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
-    throw new Error((data.error as string) || 'Failed to hash password.');
+  try {
+    const res = await fetch('/api/auth/hash-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok && typeof data.hash === 'string') {
+      return data.hash;
+    }
+  } catch {
+    // Fallback client-side hash if API route is not available (e.g. static Vercel deployment)
   }
-  return data.hash as string;
+
+  const saltBytes = new Uint8Array(16);
+  window.crypto.getRandomValues(saltBytes);
+  const salt = Array.from(saltBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+
+  const enc = new TextEncoder();
+  const passwordKey = await window.crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits'],
+  );
+  const derivedBits = await window.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: enc.encode(salt),
+      iterations: 10000,
+      hash: 'SHA-256',
+    },
+    passwordKey,
+    256,
+  );
+  const derived = Array.from(new Uint8Array(derivedBits))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+
+  return `${salt}:${derived}`;
 }
 
 export async function verifyPassword(password: string, hash: string): Promise<boolean> {

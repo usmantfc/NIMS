@@ -53,9 +53,21 @@ function verifyPassword(password: string, storedHash: string): boolean {
   if (!salt || !keyHex) return false;
   try {
     const keyBuf = Buffer.from(keyHex, 'hex');
-    const derivedBuf = crypto.scryptSync(password, salt, 32);
-    if (keyBuf.length !== derivedBuf.length) return false;
-    return crypto.timingSafeEqual(keyBuf, derivedBuf);
+    try {
+      const derivedBuf = crypto.scryptSync(password, salt, 32);
+      if (keyBuf.length === derivedBuf.length && crypto.timingSafeEqual(keyBuf, derivedBuf)) {
+        return true;
+      }
+    } catch {}
+
+    try {
+      const pbkdf2Buf = crypto.pbkdf2Sync(password, salt, 10000, 32, 'sha256');
+      if (keyBuf.length === pbkdf2Buf.length && crypto.timingSafeEqual(keyBuf, pbkdf2Buf)) {
+        return true;
+      }
+    } catch {}
+
+    return false;
   } catch {
     return false;
   }
