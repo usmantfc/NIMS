@@ -70,7 +70,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [resetting, setResetting] = useState(false);
 
   const isAuthorizedAdmin =
-    Boolean(user?.emailVerified) &&
+    Boolean(user?.email) &&
     user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase();
 
   const loadAdminData = useCallback(async () => {

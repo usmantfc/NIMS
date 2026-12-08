@@ -33,8 +33,9 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedInVerified()
-        && request.auth.token.email == 'usman.tfc@gmail.com';
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'usman.tfc@gmail.com';
     }
 
     function isOwner(uid) {
