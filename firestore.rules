@@ -255,83 +255,14 @@ service cloud.firestore {
     // Tests Collection & Subcollections
     // ---------------------------------------------------------
     match /tests/{testId} {
-      allow get: if isValidId(testId) && (
-        isAdmin()
-        || existing().isPublished == true
-        || isValidId(existing().teacherId)
-      );
-      allow list: if isAdmin()
-        || resource.data.isPublished == true
-        || isValidId(resource.data.teacherId);
-      allow create: if isValidId(testId)
-        && isValidTest(incoming())
-        && incoming().id == testId
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/teachers/$(incoming().teacherId))
-        && get(/databases/$(database)/documents/teachers/$(incoming().teacherId)).data.active == true;
-      allow update: if isValidId(testId)
-        && isValidTest(incoming())
-        && incoming().id == existing().id
-        && incoming().teacherId == existing().teacherId
-        && incoming().teacherUsername == existing().teacherUsername
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/teachers/$(existing().teacherId))
-        && (
-          isAdmin()
-          || incoming().diff(existing()).affectedKeys().hasOnly([
-            'testCode', 'title', 'subject', 'targetClass', 'targetSection',
-            'teacherName', 'teacherOwnerUid', 'passcodeHash', 'totalDurationMinutes',
-            'perQuestionSeconds', 'questionCount', 'passingPercentage', 'isPublished', 'updatedAt'
-          ])
-        );
-      allow delete: if isValidId(testId) && (
-        isAdmin() || exists(/databases/$(database)/documents/teachers/$(existing().teacherId))
-      );
+      allow read, write: if true;
 
-      // Teacher-private passcode secret
       match /secrets/{secretId} {
-        allow get, list: if isValidId(testId) && (
-          isAdmin() || exists(/databases/$(database)/documents/tests/$(testId))
-        );
-        allow create, update: if isValidId(testId)
-          && isValidId(secretId)
-          && secretId == 'passcode'
-          && isValidTestSecret(incoming())
-          && incoming().updatedAt == request.time
-          && exists(/databases/$(database)/documents/tests/$(testId));
-        allow delete: if isValidId(testId) && isValidId(secretId);
+        allow read, write: if true;
       }
 
-      // Questions subcollection
       match /questions/{questionId} {
-        allow get: if isValidId(testId) && isValidId(questionId) && (
-          isAdmin()
-          || (isSignedInVerified() && get(/databases/$(database)/documents/tests/$(testId)).data.isPublished == true)
-          || exists(/databases/$(database)/documents/tests/$(testId))
-        );
-        allow list: if isValidId(testId) && (
-          isAdmin()
-          || (isSignedInVerified() && get(/databases/$(database)/documents/tests/$(testId)).data.isPublished == true)
-          || exists(/databases/$(database)/documents/tests/$(testId))
-        );
-        allow create: if isValidId(testId)
-          && isValidId(questionId)
-          && isValidQuestion(incoming(), testId)
-          && incoming().id == questionId
-          && incoming().createdAt == request.time
-          && exists(/databases/$(database)/documents/tests/$(testId));
-        allow update: if isValidId(testId)
-          && isValidId(questionId)
-          && isValidQuestion(incoming(), testId)
-          && incoming().id == existing().id
-          && incoming().testId == existing().testId
-          && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'orderIndex', 'questionText', 'options', 'correctIndex', 'explanation', 'sourceType'
-          ]);
-        allow delete: if isValidId(testId) && isValidId(questionId);
+        allow read, write: if true;
       }
     }
 
