@@ -419,7 +419,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
   }
 
   const timeRatio = Math.max(0, Math.min(100, (secondsLeft / test.perQuestionSeconds) * 100));
-  const timerUrgent = secondsLeft <= 10;
+  const timerUrgent = secondsLeft <= 300;
 
   return (
     <div
@@ -474,10 +474,12 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
             </div>
 
             <div className="text-right">
-              <p className="text-[11px] text-slate-500">Question Timer</p>
+              <p className="text-[11px] text-slate-500">
+                {secondsLeft <= 300 ? '⚠️ Time Running Low (< 5m)' : 'Question Timer'}
+              </p>
               <p
                 className={`inline-flex items-center gap-1.5 font-mono-tabular text-lg font-bold ${
-                  timerUrgent ? 'text-red-600' : 'text-slate-900'
+                  timerUrgent ? 'text-red-600 animate-pulse' : 'text-slate-900'
                 }`}
               >
                 <Clock className="w-4 h-4" />
@@ -492,7 +494,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
       <div className="w-full h-1.5 bg-slate-200">
         <div
           className={`h-full transition-all duration-1000 linear ${
-            timerUrgent ? 'bg-red-600' : 'bg-blue-700'
+            timerUrgent ? 'bg-red-600 animate-pulse' : 'bg-blue-700'
           }`}
           style={{ width: `${timeRatio}%` }}
         />

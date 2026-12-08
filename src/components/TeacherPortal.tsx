@@ -411,6 +411,9 @@ export const TeacherPortal: React.FC = () => {
         testPassword: testPassword.trim(),
         isPublished: publish,
         questions,
+        teacherId: activeTeacher.id,
+        teacherUsername: activeTeacher.username,
+        teacherName: activeTeacher.name,
       });
 
       await loadTeacherTests(teacherToken);

@@ -168,6 +168,9 @@ export interface SaveTeacherTestPayload {
   testPassword: string;
   isPublished: boolean;
   questions: DraftQuestion[];
+  teacherId?: string;
+  teacherUsername?: string;
+  teacherName?: string;
 }
 
 export async function saveTeacherTest(
@@ -197,7 +200,12 @@ export async function saveTeacherTest(
     if (err instanceof TeacherAuthError) throw err;
   }
 
-  const teacherId = token.startsWith('client_tch_') ? token.split('_')[2] : 'teacher_fallback';
+  const teacherId =
+    payload.teacherId ||
+    (token.startsWith('client_tch_') ? token.split('_')[2] : 'teacher_fallback');
+  const teacherUsername = payload.teacherUsername || 'teacher';
+  const teacherName = payload.teacherName || 'Teacher';
+
   const testId =
     payload.editingTestId ||
     `tst_${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 8)}`;
@@ -217,8 +225,8 @@ export async function saveTeacherTest(
     targetClass: payload.targetClass.trim(),
     targetSection: payload.targetSection.trim() || 'All',
     teacherId,
-    teacherUsername: 'teacher',
-    teacherName: 'Teacher',
+    teacherUsername,
+    teacherName,
     teacherOwnerUid: `teacher_${teacherId}`,
     passcodeHash,
     totalDurationMinutes: Number(payload.totalDurationMinutes),
