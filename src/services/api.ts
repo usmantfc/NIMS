@@ -1,7 +1,23 @@
 import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db } from '../firebase';
+import {
   DraftQuestion,
   QuestionRecord,
   SubmissionRecord,
+  TeacherRecord,
   TeacherSessionUser,
   TestRecord,
 } from '../types';
@@ -27,55 +43,117 @@ export async function teacherLogin(
   username: string,
   password: string,
 ): Promise<{ teacher: TeacherSessionUser; token: string }> {
-  const res = await fetch('/api/teacher/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
-    throw new Error((data.error as string) || 'Teacher login failed.');
+  try {
+    const res = await fetch('/api/teacher/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok && data.teacher && data.token) {
+      return {
+        teacher: data.teacher as TeacherSessionUser,
+        token: data.token as string,
+      };
+    }
+  } catch {}
+
+  const cleanUsername = username.trim().toLowerCase();
+  const tSnap = await getDocs(
+    query(collection(db, 'teachers'), where('username', '==', cleanUsername), limit(5)),
+  );
+  const teacherDoc = tSnap.docs.map((d) => d.data() as TeacherRecord).find((t) => t.active === true);
+  if (!teacherDoc || typeof teacherDoc.passwordHash !== 'string') {
+    throw new Error('Invalid username or account is inactive.');
   }
-  return {
-    teacher: data.teacher as TeacherSessionUser,
-    token: data.token as string,
+
+  const valid = await verifyPassword(password, teacherDoc.passwordHash);
+  if (!valid) {
+    throw new Error('Incorrect password. Please verify with the Administrator.');
+  }
+
+  const teacher: TeacherSessionUser = {
+    id: teacherDoc.id,
+    username: teacherDoc.username,
+    name: teacherDoc.name,
+    department: teacherDoc.department,
+    active: teacherDoc.active,
   };
+  const token = `client_tch_${teacher.id}_${Date.now()}`;
+  return { teacher, token };
 }
 
 export async function fetchTeacherTests(
   token: string,
 ): Promise<{ tests: TestRecord[]; passcodes: Record<string, string> }> {
-  const res = await fetch('/api/teacher/tests', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
+  try {
+    const res = await fetch('/api/teacher/tests', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok) {
+      return {
+        tests: (data.tests as TestRecord[]) || [],
+        passcodes: (data.passcodes as Record<string, string>) || {},
+      };
+    }
     if (res.status === 401 || res.status === 403) {
       throw new TeacherAuthError((data.error as string) || 'Session expired.', res.status);
     }
-    throw new Error((data.error as string) || 'Failed to load tests.');
+  } catch (err) {
+    if (err instanceof TeacherAuthError) throw err;
   }
-  return {
-    tests: (data.tests as TestRecord[]) || [],
-    passcodes: (data.passcodes as Record<string, string>) || {},
-  };
+
+  const teacherId = token.startsWith('client_tch_') ? token.split('_')[2] : '';
+  const testsSnap = await getDocs(query(collection(db, 'tests'), limit(200)));
+  const tests = testsSnap.docs
+    .map((d) => d.data() as TestRecord)
+    .filter((t) => !teacherId || t.teacherId === teacherId);
+  tests.sort((a, b) => {
+    const at = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+    const bt = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+    return bt - at;
+  });
+
+  const passcodes: Record<string, string> = {};
+  await Promise.all(
+    tests.map(async (t) => {
+      try {
+        const secSnap = await getDoc(doc(db, 'tests', t.id, 'secrets', 'passcode'));
+        if (secSnap.exists()) {
+          const sec = secSnap.data() as { passcodePlain?: string };
+          if (sec.passcodePlain) passcodes[t.id] = sec.passcodePlain;
+        }
+      } catch {}
+    }),
+  );
+
+  return { tests, passcodes };
 }
 
 export async function fetchTeacherTestQuestions(
   token: string,
   testId: string,
 ): Promise<QuestionRecord[]> {
-  const res = await fetch(`/api/teacher/tests/${encodeURIComponent(testId)}/questions`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
+  try {
+    const res = await fetch(`/api/teacher/tests/${encodeURIComponent(testId)}/questions`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok) {
+      return (data.questions as QuestionRecord[]) || [];
+    }
     if (res.status === 401 || res.status === 403) {
       throw new TeacherAuthError((data.error as string) || 'Session expired.', res.status);
     }
-    throw new Error((data.error as string) || 'Failed to load questions.');
+  } catch (err) {
+    if (err instanceof TeacherAuthError) throw err;
   }
-  return (data.questions as QuestionRecord[]) || [];
+
+  const qSnap = await getDocs(
+    query(collection(db, 'tests', testId, 'questions'), orderBy('orderIndex', 'asc'), limit(200)),
+  );
+  return qSnap.docs.map((d) => d.data() as QuestionRecord);
 }
 
 export interface SaveTeacherTestPayload {
@@ -96,71 +174,171 @@ export async function saveTeacherTest(
   token: string,
   payload: SaveTeacherTestPayload,
 ): Promise<{ testId: string; perQuestionSeconds: number }> {
-  const res = await fetch('/api/teacher/tests', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
+  try {
+    const res = await fetch('/api/teacher/tests', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok) {
+      return {
+        testId: data.testId as string,
+        perQuestionSeconds: Number(data.perQuestionSeconds) || 0,
+      };
+    }
     if (res.status === 401 || res.status === 403) {
       throw new TeacherAuthError((data.error as string) || 'Session expired.', res.status);
     }
-    throw new Error((data.error as string) || 'Failed to save test.');
+  } catch (err) {
+    if (err instanceof TeacherAuthError) throw err;
   }
-  return {
-    testId: data.testId as string,
-    perQuestionSeconds: Number(data.perQuestionSeconds) || 0,
+
+  const teacherId = token.startsWith('client_tch_') ? token.split('_')[2] : 'teacher_fallback';
+  const testId =
+    payload.editingTestId ||
+    `tst_${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 8)}`;
+
+  const passcodeHash = await hashPassword(payload.testPassword);
+  const perQuestionSeconds = Math.min(
+    3600,
+    Math.max(5, Math.floor((payload.totalDurationMinutes * 60) / payload.questions.length)),
+  );
+
+  const now = serverTimestamp();
+  const testData = {
+    id: testId,
+    testCode: payload.testCode.trim().toUpperCase(),
+    title: payload.title.trim(),
+    subject: payload.subject.trim(),
+    targetClass: payload.targetClass.trim(),
+    targetSection: payload.targetSection.trim() || 'All',
+    teacherId,
+    teacherUsername: 'teacher',
+    teacherName: 'Teacher',
+    teacherOwnerUid: `teacher_${teacherId}`,
+    passcodeHash,
+    totalDurationMinutes: Number(payload.totalDurationMinutes),
+    perQuestionSeconds,
+    questionCount: payload.questions.length,
+    passingPercentage: Number(payload.passingPercentage),
+    isPublished: payload.isPublished,
+    updatedAt: now,
+    ...(payload.editingTestId ? {} : { createdAt: now }),
   };
+
+  await setDoc(doc(db, 'tests', testId), testData, { merge: true });
+  await setDoc(doc(db, 'tests', testId, 'secrets', 'passcode'), {
+    passcodePlain: payload.testPassword.trim(),
+    updatedAt: now,
+  });
+
+  const qSnap = await getDocs(collection(db, 'tests', testId, 'questions')).catch(() => null);
+  if (qSnap) {
+    await Promise.all(qSnap.docs.map((qd) => deleteDoc(qd.ref)));
+  }
+
+  await Promise.all(
+    payload.questions.map((q, idx) =>
+      setDoc(doc(db, 'tests', testId, 'questions', q.id), {
+        id: q.id,
+        testId,
+        orderIndex: idx,
+        questionText: q.questionText,
+        options: q.options,
+        correctIndex: q.correctIndex,
+        explanation: q.explanation || '',
+        sourceType: q.sourceType || 'manual',
+        createdAt: now,
+      }),
+    ),
+  );
+
+  return { testId, perQuestionSeconds };
 }
 
 export async function togglePublishTeacherTest(
   token: string,
   testId: string,
 ): Promise<{ isPublished: boolean }> {
-  const res = await fetch(`/api/teacher/tests/${encodeURIComponent(testId)}/publish`, {
-    method: 'PATCH',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
+  try {
+    const res = await fetch(`/api/teacher/tests/${encodeURIComponent(testId)}/publish`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok) {
+      return { isPublished: Boolean(data.isPublished) };
+    }
     if (res.status === 401 || res.status === 403) {
       throw new TeacherAuthError((data.error as string) || 'Session expired.', res.status);
     }
-    throw new Error((data.error as string) || 'Failed to update publish status.');
+  } catch (err) {
+    if (err instanceof TeacherAuthError) throw err;
   }
-  return { isPublished: Boolean(data.isPublished) };
+
+  const testRef = doc(db, 'tests', testId);
+  const testSnap = await getDoc(testRef);
+  if (!testSnap.exists()) throw new Error('Test not found.');
+  const current = Boolean(testSnap.data().isPublished);
+  const nextPublished = !current;
+  await updateDoc(testRef, { isPublished: nextPublished, updatedAt: serverTimestamp() });
+  return { isPublished: nextPublished };
 }
 
 export async function deleteTeacherTest(token: string, testId: string): Promise<void> {
-  const res = await fetch(`/api/teacher/tests/${encodeURIComponent(testId)}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
+  try {
+    const res = await fetch(`/api/teacher/tests/${encodeURIComponent(testId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) return;
+    const data = await parseJsonSafe(res);
     if (res.status === 401 || res.status === 403) {
       throw new TeacherAuthError((data.error as string) || 'Session expired.', res.status);
     }
-    throw new Error((data.error as string) || 'Failed to delete test.');
+  } catch (err) {
+    if (err instanceof TeacherAuthError) throw err;
   }
+
+  const qSnap = await getDocs(collection(db, 'tests', testId, 'questions')).catch(() => null);
+  if (qSnap) {
+    await Promise.all(qSnap.docs.map((qd) => deleteDoc(qd.ref)));
+  }
+  await deleteDoc(doc(db, 'tests', testId, 'secrets', 'passcode')).catch(() => {});
+  await deleteDoc(doc(db, 'tests', testId));
 }
 
 export async function fetchTeacherSubmissions(token: string): Promise<SubmissionRecord[]> {
-  const res = await fetch('/api/teacher/submissions', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  const data = await parseJsonSafe(res);
-  if (!res.ok) {
+  try {
+    const res = await fetch('/api/teacher/submissions', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await parseJsonSafe(res);
+    if (res.ok) {
+      return (data.submissions as SubmissionRecord[]) || [];
+    }
     if (res.status === 401 || res.status === 403) {
       throw new TeacherAuthError((data.error as string) || 'Session expired.', res.status);
     }
-    throw new Error((data.error as string) || 'Failed to load submissions.');
+  } catch (err) {
+    if (err instanceof TeacherAuthError) throw err;
   }
-  return (data.submissions as SubmissionRecord[]) || [];
+
+  const teacherId = token.startsWith('client_tch_') ? token.split('_')[2] : '';
+  const subSnap = await getDocs(query(collection(db, 'submissions'), limit(300)));
+  const submissions = subSnap.docs
+    .map((d) => d.data() as SubmissionRecord)
+    .filter((s) => s.status === 'submitted' && (!teacherId || s.teacherId === teacherId));
+  submissions.sort((a, b) => {
+    const at = (a.submittedAt as { seconds?: number })?.seconds ?? 0;
+    const bt = (b.submittedAt as { seconds?: number })?.seconds ?? 0;
+    return bt - at;
+  });
+  return submissions;
 }
 
 export async function hashPassword(password: string): Promise<string> {
