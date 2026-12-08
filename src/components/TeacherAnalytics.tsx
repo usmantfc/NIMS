@@ -11,6 +11,15 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+} from 'recharts';
+import {
   fetchTeacherSubmissions,
   fetchTeacherTestQuestions,
   TeacherAuthError,
@@ -577,30 +586,24 @@ export const TeacherAnalytics: React.FC<TeacherAnalyticsProps> = ({
             <p className="text-xs text-slate-500 mb-5">
               Student count across percentage brackets
             </p>
-            <div className="h-44 flex items-end justify-between gap-3 pt-4 border-b border-slate-200 pb-2">
-              {distribution.map((b) => (
-                <div key={b.label} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
-                  <span className="font-mono-tabular text-xs font-semibold text-slate-700">
-                    {b.count}
-                  </span>
-                  <div className="w-full bg-slate-100 rounded-t-md h-28 flex items-end overflow-hidden">
-                    <div
-                      className="w-full bg-blue-600 rounded-t-md transition-all"
-                      style={{ height: `${Math.max(b.count > 0 ? 10 : 0, b.heightPct)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-3 pt-2">
-              {distribution.map((b) => (
-                <span
-                  key={b.label}
-                  className="flex-1 text-center font-mono-tabular text-[11px] text-slate-500"
-                >
-                  {b.label}
-                </span>
-              ))}
+            <div className="h-52 w-full pt-4">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={distribution} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#64748b" />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} stroke="#64748b" />
+                  <Tooltip
+                    contentStyle={{
+                      background: '#1e293b',
+                      border: 'none',
+                      borderRadius: '8px',
+                      color: '#fff',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="count" fill="#2563eb" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </div>
 
