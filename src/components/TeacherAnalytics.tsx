@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   CheckCircle2,
   Download,
   Eye,
   FileSpreadsheet,
   Printer,
   Search,
+  Trophy,
   X,
   XCircle,
 } from 'lucide-react';
@@ -49,11 +51,21 @@ export const TeacherAnalytics: React.FC<TeacherAnalyticsProps> = ({
   const [reasonFilter, setReasonFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  const [analyticsView, setAnalyticsView] = useState<'analytics' | 'proctoring' | 'leaderboard'>('analytics');
+  const [proctoringTypeFilter, setProctoringTypeFilter] = useState<string>('all');
+  const [leaderboardSort, setLeaderboardSort] = useState<
+    'percentage_desc' | 'score_desc' | 'integrity_desc' | 'name_asc'
+  >('percentage_desc');
+
+
+
   // Question breakdown for selected test
   const [testQuestions, setTestQuestions] = useState<QuestionRecord[]>([]);
   const [inspectSubmission, setInspectSubmission] = useState<SubmissionRecord | null>(null);
   const [inspectQuestions, setInspectQuestions] = useState<QuestionRecord[]>([]);
   const [printMode, setPrintMode] = useState(false);
+
+
 
   useEffect(() => {
     let active = true;
@@ -136,6 +148,63 @@ export const TeacherAnalytics: React.FC<TeacherAnalyticsProps> = ({
       return true;
     });
   }, [submissions, selectedTestId, classFilter, sectionFilter, reasonFilter, searchQuery]);
+
+  const allProctoringLogs = useMemo(() => {
+    const list: Array<{
+      submissionId: string;
+      studentName: string;
+      studentRollNo: string;
+      testTitle: string;
+      subject: string;
+      logId: string;
+      type: string;
+      details: string;
+      timestamp: number;
+    }> = [];
+    for (const s of filteredSubmissions) {
+      if (Array.isArray(s.proctoringLogs)) {
+        for (const log of s.proctoringLogs) {
+          if (proctoringTypeFilter !== 'all' && log.type !== proctoringTypeFilter) continue;
+          list.push({
+            submissionId: s.id,
+            studentName: s.studentName,
+            studentRollNo: s.studentRollNo,
+            testTitle: s.testTitle,
+            subject: s.subject,
+            logId: log.id,
+            type: log.type,
+            details: log.details,
+            timestamp: log.timestamp,
+          });
+        }
+      }
+    }
+    list.sort((a, b) => b.timestamp - a.timestamp);
+    return list;
+  }, [filteredSubmissions, proctoringTypeFilter]);
+
+  const rankedLeaderboard = useMemo(() => {
+    const list = [...filteredSubmissions];
+    list.sort((a, b) => {
+      if (leaderboardSort === 'percentage_desc') {
+        if (b.percentage !== a.percentage) return b.percentage - a.percentage;
+        return a.warningsCount - b.warningsCount;
+      }
+      if (leaderboardSort === 'score_desc') {
+        if (b.score !== a.score) return b.score - a.score;
+        return b.percentage - a.percentage;
+      }
+      if (leaderboardSort === 'integrity_desc') {
+        if (a.warningsCount !== b.warningsCount) return a.warningsCount - b.warningsCount;
+        return b.percentage - a.percentage;
+      }
+      if (leaderboardSort === 'name_asc') {
+        return a.studentName.localeCompare(b.studentName);
+      }
+      return 0;
+    });
+    return list;
+  }, [filteredSubmissions, leaderboardSort]);
 
   const testMap = useMemo(() => {
     const map = new Map<string, TestRecord>();
@@ -448,45 +517,376 @@ export const TeacherAnalytics: React.FC<TeacherAnalyticsProps> = ({
           {analyticsError}
         </div>
       )}
-      {/* Filter & Export Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-slate-900">
-              Results Analysis & Report Generator
-            </h2>
-            <p className="text-xs text-slate-500">
-              Analyze class performance, per-question accuracy, anti-cheat logs, and export official reports.
-            </p>
+
+      {/* View Switcher Tabs */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setAnalyticsView('analytics')}
+          className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+            analyticsView === 'analytics'
+              ? 'bg-blue-700 text-white shadow-sm'
+              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Results Analysis & Performance Charts
+        </button>
+        <button
+          type="button"
+          onClick={() => setAnalyticsView('proctoring')}
+          className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+            analyticsView === 'proctoring'
+              ? 'bg-blue-700 text-white shadow-sm'
+              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <AlertTriangle className="w-3.5 h-3.5" />
+          Real-Time Proctoring Log Monitor ({allProctoringLogs.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setAnalyticsView('leaderboard')}
+          className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+            analyticsView === 'leaderboard'
+              ? 'bg-blue-700 text-white shadow-sm'
+              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Trophy className="w-3.5 h-3.5" />
+          Gamified Leaderboard ({rankedLeaderboard.length})
+        </button>
+      </div>
+
+      {analyticsView === 'proctoring' ? (
+        <div className="space-y-6">
+          {/* Proctoring Filter Toolbar */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-slate-900">
+                Real-Time Proctoring Log Monitor
+              </h2>
+              <p className="text-xs text-slate-500">
+                Live stream of flagged student actions: tab switches, window blurs, resizing, and copy-paste attempts.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-medium text-slate-700 shrink-0">Filter Event Type:</label>
+              <select
+                value={proctoringTypeFilter}
+                onChange={(e) => setProctoringTypeFilter(e.target.value)}
+                className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="all">All Proctoring Events ({allProctoringLogs.length})</option>
+                <option value="tab_switch">Tab Switches</option>
+                <option value="window_blur">Window Blurs</option>
+                <option value="window_resize">Window Resizes</option>
+                <option value="copy_paste_attempt">Copy / Paste Attempts</option>
+                <option value="keyboard_shortcut">Restricted Shortcuts</option>
+              </select>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={filteredSubmissions.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              Download CSV
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintReport}
-              disabled={filteredSubmissions.length === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Generate Printable Report
-            </button>
+
+          {/* Proctoring Events Table */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-display text-sm font-semibold text-slate-900">
+                Flagged Examination Integrity Events
+              </h3>
+              <span className="text-xs text-slate-500 font-mono-tabular">
+                {allProctoringLogs.length} events recorded
+              </span>
+            </div>
+
+            {loading ? (
+              <div className="p-10 text-center text-xs text-slate-500">Loading proctoring logs...</div>
+            ) : allProctoringLogs.length === 0 ? (
+              <div className="p-12 text-center">
+                <p className="text-sm font-medium text-slate-900 mb-1">No proctoring violations flagged</p>
+                <p className="text-xs text-slate-500">
+                  All student exam sessions are currently operating within compliance without tab switches or copy attempts.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                      <th className="py-3 px-4">Timestamp</th>
+                      <th className="py-3 px-4">Student</th>
+                      <th className="py-3 px-4">Assessment</th>
+                      <th className="py-3 px-4">Event Type</th>
+                      <th className="py-3 px-4">Details</th>
+                      <th className="py-3 px-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {allProctoringLogs.map((log) => {
+                      const badgeColor =
+                        log.type === 'tab_switch' || log.type === 'window_blur'
+                          ? 'bg-amber-100 text-amber-800 border-amber-300'
+                          : log.type === 'copy_paste_attempt' || log.type === 'keyboard_shortcut'
+                            ? 'bg-red-100 text-red-800 border-red-300'
+                            : 'bg-blue-100 text-blue-800 border-blue-300';
+                      const typeLabel =
+                        log.type === 'tab_switch'
+                          ? 'Tab Switch'
+                          : log.type === 'window_blur'
+                            ? 'Window Blur'
+                            : log.type === 'window_resize'
+                              ? 'Window Resize'
+                              : log.type === 'copy_paste_attempt'
+                                ? 'Copy / Paste'
+                                : 'Restricted Shortcut';
+
+                      return (
+                        <tr key={log.logId} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3 px-4 font-mono-tabular text-slate-500">
+                            {new Date(log.timestamp).toLocaleTimeString()}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900">
+                            <div>{log.studentName}</div>
+                            <div className="text-slate-500 font-mono-tabular">{log.studentRollNo}</div>
+                          </td>
+                          <td className="py-3 px-4 text-slate-700 font-medium">
+                            {log.testTitle}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${badgeColor}`}>
+                              {typeLabel}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-slate-600 font-mono-tabular">
+                            {log.details}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const sub = submissions.find((s) => s.id === log.submissionId);
+                                if (sub) handleOpenInspect(sub);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              Inspect
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
+      ) : analyticsView === 'leaderboard' ? (
+        <div className="space-y-6">
+          {/* Leaderboard Toolbar & Sorting */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-slate-900">
+                🏆 Gamified Student Leaderboard
+              </h2>
+              <p className="text-xs text-slate-500">
+                Top student performers ranked across college assessments based on score accuracy and proctoring integrity.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-medium text-slate-700 shrink-0">Sort By:</label>
+              <select
+                value={leaderboardSort}
+                onChange={(e) => setLeaderboardSort(e.target.value as any)}
+                className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
+                <option value="percentage_desc">Highest Percentage %</option>
+                <option value="score_desc">Highest Raw Score</option>
+                <option value="integrity_desc">Flawless Integrity (0 Warnings)</option>
+                <option value="name_asc">Student Name (A-Z)</option>
+              </select>
+            </div>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <select
-            value={selectedTestId}
-            onChange={(e) => setSelectedTestId(e.target.value)}
-            className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-          >
+          {/* Top 3 Podium Cards */}
+          {rankedLeaderboard.length >= 3 && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[
+                { rank: 2, sub: rankedLeaderboard[1], medal: '🥈', bg: 'bg-slate-50 border-slate-200', titleColor: 'text-slate-700' },
+                { rank: 1, sub: rankedLeaderboard[0], medal: '🥇', bg: 'bg-amber-50/70 border-amber-300 ring-2 ring-amber-400/40', titleColor: 'text-amber-800' },
+                { rank: 3, sub: rankedLeaderboard[2], medal: '🥉', bg: 'bg-orange-50/50 border-orange-200', titleColor: 'text-orange-800' },
+              ].map(({ rank, sub, medal, bg, titleColor }) => {
+                if (!sub) return null;
+                return (
+                  <div key={sub.id} className={`border rounded-xl p-5 flex flex-col justify-between gap-4 ${bg}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">{medal}</span>
+                      <span className="text-xs font-mono-tabular font-bold px-2.5 py-1 rounded-full bg-white shadow-sm text-slate-800">
+                        Rank #{rank}
+                      </span>
+                    </div>
+                    <div>
+                      <h3 className={`font-display text-base font-bold ${titleColor}`}>
+                        {sub.studentName}
+                      </h3>
+                      <p className="text-xs text-slate-600 font-mono-tabular mt-0.5">
+                        Roll No: {sub.studentRollNo} · Class {sub.studentClass} ({sub.studentSection})
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1 truncate">
+                        Test: {sub.testTitle}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between pt-3 border-t border-slate-200/60 text-xs">
+                      <span className="font-mono-tabular font-bold text-lg text-slate-900">
+                        {sub.percentage}%
+                      </span>
+                      <span className="text-[11px] font-medium text-emerald-700">
+                        Score: {sub.score}/{sub.totalQuestions}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Full Ranked Leaderboard Table */}
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-display text-sm font-semibold text-slate-900">
+                Full Ranked Leaderboard
+              </h3>
+              <span className="text-xs text-slate-500 font-mono-tabular">
+                {rankedLeaderboard.length} students ranked
+              </span>
+            </div>
+
+            {rankedLeaderboard.length === 0 ? (
+              <div className="p-12 text-center text-xs text-slate-500">
+                No submissions available for the selected filters.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                      <th className="py-3 px-4">Rank</th>
+                      <th className="py-3 px-4">Student</th>
+                      <th className="py-3 px-4">Class / Sec</th>
+                      <th className="py-3 px-4">Test</th>
+                      <th className="py-3 px-4 text-right">Score</th>
+                      <th className="py-3 px-4 text-right">Percentage</th>
+                      <th className="py-3 px-4">Badges & Integrity</th>
+                      <th className="py-3 px-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {rankedLeaderboard.map((s, idx) => {
+                      const rank = idx + 1;
+                      return (
+                        <tr key={s.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="py-3 px-4 font-mono-tabular font-bold text-slate-900">
+                            {rank === 1 ? '🥇 #1' : rank === 2 ? '🥈 #2' : rank === 3 ? '🥉 #3' : `#${rank}`}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-medium text-slate-900">{s.studentName}</div>
+                            <div className="text-slate-500 font-mono-tabular">{s.studentRollNo}</div>
+                          </td>
+                          <td className="py-3 px-4 text-slate-700">
+                            {s.studentClass} · {s.studentSection}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-900">
+                            {s.testTitle}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono-tabular font-semibold">
+                            {s.score} / {s.totalQuestions}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono-tabular font-bold text-blue-700">
+                            {s.percentage}%
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {rank === 1 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                                  👑 Grandmaster
+                                </span>
+                              )}
+                              {s.percentage >= 90 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                  ⚡ Apex Scorer
+                                </span>
+                              )}
+                              {s.warningsCount === 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-800 border border-blue-300">
+                                  🛡️ Flawless Integrity
+                                </span>
+                              )}
+                              {s.warningsCount > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+                                  ⚠️ {s.warningsCount} Warning
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenInspect(s)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              Inspect
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Filter & Export Toolbar */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-slate-900">
+                  Results Analysis & Report Generator
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Analyze class performance, per-question accuracy, anti-cheat logs, and export official reports.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  disabled={filteredSubmissions.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Download CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintReport}
+                  disabled={filteredSubmissions.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Generate Printable Report
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <select
+                value={selectedTestId}
+                onChange={(e) => setSelectedTestId(e.target.value)}
+                className="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+              >
             <option value="all">All Tests ({tests.length})</option>
             {tests.map((t) => (
               <option key={t.id} value={t.id}>
@@ -765,6 +1165,7 @@ export const TeacherAnalytics: React.FC<TeacherAnalyticsProps> = ({
           </div>
         )}
       </div>
+      </div>)}
 
       {/* Response Sheet Inspector Modal */}
       {inspectSubmission && (

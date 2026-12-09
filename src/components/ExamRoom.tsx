@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  ProctoringLogEntry,
   QuestionRecord,
   SubmissionReason,
   SubmissionRecord,
@@ -48,6 +49,9 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
   const [warningsCount, setWarningsCount] = useState<number>(
     initialSubmission.warningsCount || 0,
   );
+  const [proctoringLogs, setProctoringLogs] = useState<ProctoringLogEntry[]>(
+    initialSubmission.proctoringLogs || [],
+  );
   const [showWarningModal, setShowWarningModal] = useState<boolean>(false);
   const [finalResult, setFinalResult] = useState<SubmissionRecord | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -60,6 +64,9 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
 
   const warningsRef = useRef<number>(warningsCount);
   warningsRef.current = warningsCount;
+
+  const proctoringLogsRef = useRef<ProctoringLogEntry[]>(proctoringLogs);
+  proctoringLogsRef.current = proctoringLogs;
 
   const isFinishedRef = useRef<boolean>(false);
   const lastViolationTsRef = useRef<number>(0);
@@ -77,6 +84,51 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
 
   const currentQuestion = questions[currentIndex];
   const selectedOption = answers[getAnswerSlot(currentQuestion, currentIndex)] ?? -1;
+
+  const persistProgress = useCallback(
+    async (
+      nextAnswers: number[],
+      nextIdx: number,
+      nextWarnings: number,
+      nextLogs?: ProctoringLogEntry[],
+    ) => {
+      if (isFinishedRef.current) return;
+      try {
+        await updateDoc(doc(db, 'submissions', initialSubmission.id), {
+          answers: nextAnswers,
+          currentQuestionIndex: nextIdx,
+          warningsCount: nextWarnings,
+          ...(nextLogs ? { proctoringLogs: nextLogs } : {}),
+          updatedAt: serverTimestamp(),
+        }).catch((err) =>
+          handleFirestoreError(err, OperationType.UPDATE, `submissions/${initialSubmission.id}`),
+        );
+      } catch {
+        // Non-fatal progress sync error
+      }
+    },
+    [initialSubmission.id],
+  );
+
+  const logProctoringEvent = useCallback(
+    (
+      type: ProctoringLogEntry['type'],
+      details: string,
+    ) => {
+      if (isFinishedRef.current) return;
+      const newEntry: ProctoringLogEntry = {
+        id: `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        type,
+        details,
+        timestamp: Date.now(),
+      };
+      const nextLogs = [...proctoringLogsRef.current, newEntry];
+      proctoringLogsRef.current = nextLogs;
+      setProctoringLogs(nextLogs);
+      persistProgress(answersRef.current, currentIndexRef.current, warningsRef.current, nextLogs);
+    },
+    [persistProgress],
+  );
 
   const computeAndSubmit = useCallback(
     async (
@@ -125,6 +177,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
           currentQuestionIndex: finalIdx,
           status: 'submitted',
           submissionReason: reason,
+          proctoringLogs: proctoringLogsRef.current,
           submittedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         }).catch((err) =>
@@ -143,6 +196,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
           currentQuestionIndex: finalIdx,
           status: 'submitted',
           submissionReason: reason,
+          proctoringLogs: proctoringLogsRef.current,
         };
         setFinalResult(completed);
       } finally {
@@ -150,25 +204,6 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
       }
     },
     [getAnswerSlot, initialSubmission, questions],
-  );
-
-  const persistProgress = useCallback(
-    async (nextAnswers: number[], nextIdx: number, nextWarnings: number) => {
-      if (isFinishedRef.current) return;
-      try {
-        await updateDoc(doc(db, 'submissions', initialSubmission.id), {
-          answers: nextAnswers,
-          currentQuestionIndex: nextIdx,
-          warningsCount: nextWarnings,
-          updatedAt: serverTimestamp(),
-        }).catch((err) =>
-          handleFirestoreError(err, OperationType.UPDATE, `submissions/${initialSubmission.id}`),
-        );
-      } catch {
-        // Non-fatal progress sync error
-      }
-    },
-    [initialSubmission.id],
   );
 
   const handleAdvanceQuestion = useCallback(
@@ -181,7 +216,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
         const nextIdx = idx + 1;
         setCurrentIndex(nextIdx);
         setSecondsLeft(test.perQuestionSeconds);
-        persistProgress(currentAnswers, nextIdx, warningsRef.current);
+        persistProgress(currentAnswers, nextIdx, warningsRef.current, proctoringLogsRef.current);
       } else {
         computeAndSubmit(
           triggeredByTimeout ? 'time_expired' : 'completed',
@@ -210,12 +245,13 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
     return () => window.clearInterval(timer);
   }, [finalResult, handleAdvanceQuestion]);
 
-  // Anti-Cheating Screen / Tab / Window Switch Monitor
+  // Anti-Cheating Screen / Tab / Window Switch Monitor & Proctoring Event Loggers
   useEffect(() => {
     if (finalResult) return;
     let blurConfirmTimer: number | undefined;
+    let resizeTimer: number | undefined;
 
-    const triggerViolation = () => {
+    const triggerViolation = (type: ProctoringLogEntry['type'], details: string) => {
       if (isFinishedRef.current || showWarningModalRef.current) return;
       const now = Date.now();
       if (now - lastViolationTsRef.current < 2000) {
@@ -223,13 +259,20 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
       }
       lastViolationTsRef.current = now;
 
+      logProctoringEvent(type, details);
+
       const nextWarnings = warningsRef.current + 1;
       warningsRef.current = nextWarnings;
       setWarningsCount(nextWarnings);
 
       if (nextWarnings === 1) {
         setShowWarningModal(true);
-        persistProgress(answersRef.current, currentIndexRef.current, 1);
+        persistProgress(
+          answersRef.current,
+          currentIndexRef.current,
+          1,
+          proctoringLogsRef.current,
+        );
       } else {
         computeAndSubmit(
           'anti_cheat_auto_submit',
@@ -242,19 +285,18 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
 
     const handleVisibility = () => {
       if (document.hidden) {
-        triggerViolation();
+        triggerViolation('tab_switch', 'Student switched browser tab or minimized window');
       }
     };
 
     const handleBlur = () => {
-      // Ignore transient focus shifts during initial 5s exam/fullscreen setup or browser popups
       if (Date.now() - examMountedAtRef.current < 5000) {
         return;
       }
       if (blurConfirmTimer) window.clearTimeout(blurConfirmTimer);
       blurConfirmTimer = window.setTimeout(() => {
         if (!isFinishedRef.current && !showWarningModalRef.current && (document.hidden || !document.hasFocus())) {
-          triggerViolation();
+          triggerViolation('window_blur', 'Window lost focus (possible background app or alt-tab)');
         }
       }, 450);
     };
@@ -266,6 +308,28 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
       }
     };
 
+    const handleResize = () => {
+      if (Date.now() - examMountedAtRef.current < 5000) return;
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        if (isFinishedRef.current) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        // Log window resize attempt (e.g., split screen / resizing browser)
+        logProctoringEvent('window_resize', `Window resized to ${w}x${h} pixels`);
+      }, 1000);
+    };
+
+    const handleCopyPaste = (e: ClipboardEvent | Event) => {
+      e.preventDefault();
+      logProctoringEvent('copy_paste_attempt', 'Attempted copy, paste, cut, or right-click context menu');
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      logProctoringEvent('copy_paste_attempt', 'Attempted right-click context menu');
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isFinishedRef.current) return;
       if (
@@ -275,6 +339,10 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
         ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase()))
       ) {
         e.preventDefault();
+        logProctoringEvent(
+          'keyboard_shortcut',
+          `Restricted shortcut attempted: ${e.ctrlKey ? 'Ctrl+' : ''}${e.metaKey ? 'Cmd+' : ''}${e.shiftKey ? 'Shift+' : ''}${e.key.toUpperCase()}`
+        );
       }
       // Quick numeric/letter option selection
       if (!showWarningModalRef.current) {
@@ -304,16 +372,27 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('blur', handleBlur);
     window.addEventListener('focus', handleFocus);
+    window.addEventListener('resize', handleResize);
+    document.addEventListener('copy', handleCopyPaste);
+    document.addEventListener('paste', handleCopyPaste);
+    document.addEventListener('cut', handleCopyPaste);
+    document.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('keydown', handleKeyDown);
 
     return () => {
       if (blurConfirmTimer) window.clearTimeout(blurConfirmTimer);
+      if (resizeTimer) window.clearTimeout(resizeTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('resize', handleResize);
+      document.removeEventListener('copy', handleCopyPaste);
+      document.removeEventListener('paste', handleCopyPaste);
+      document.removeEventListener('cut', handleCopyPaste);
+      document.removeEventListener('contextmenu', handleContextMenu);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [computeAndSubmit, finalResult, getAnswerSlot, persistProgress, questions]);
+  }, [computeAndSubmit, finalResult, getAnswerSlot, logProctoringEvent, persistProgress, questions]);
 
   const handleSelectOption = (optIndex: number) => {
     if (isFinishedRef.current) return;

@@ -76,6 +76,13 @@ export type SubmissionReason =
   | 'anti_cheat_auto_submit'
   | 'time_expired';
 
+export interface ProctoringLogEntry {
+  id: string;
+  type: 'tab_switch' | 'window_blur' | 'window_resize' | 'copy_paste_attempt' | 'keyboard_shortcut';
+  details: string;
+  timestamp: number;
+}
+
 export interface SubmissionRecord {
   id: string;
   testId: string;
@@ -101,6 +108,7 @@ export interface SubmissionRecord {
   currentQuestionIndex: number;
   status: SubmissionStatus;
   submissionReason: SubmissionReason;
+  proctoringLogs?: ProctoringLogEntry[];
   startedAt?: unknown;
   submittedAt?: unknown;
   updatedAt?: unknown;
